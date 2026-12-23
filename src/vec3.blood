@@ -1,0 +1,77 @@
+namespace math3d
+
+@derive(Copy)
+pub struct Vec3 {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+}
+
+pub const ZERO: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+pub const ONE: Vec3 = Vec3 { x: 1.0, y: 1.0, z: 1.0 }
+pub const UNIT_X: Vec3 = Vec3 { x: 1.0, y: 0.0, z: 0.0 }
+pub const UNIT_Y: Vec3 = Vec3 { x: 0.0, y: 1.0, z: 0.0 }
+pub const UNIT_Z: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 1.0 }
+pub const UP: Vec3 = UNIT_Y
+
+pub fn Vec3.add(v: Vec3, o: Vec3) -> Vec3 {
+    Vec3 { x: v.x + o.x, y: v.y + o.y, z: v.z + o.z }
+}
+
+pub fn Vec3.sub(v: Vec3, o: Vec3) -> Vec3 {
+    Vec3 { x: v.x - o.x, y: v.y - o.y, z: v.z - o.z }
+}
+
+pub fn Vec3.scale(v: Vec3, s: f32) -> Vec3 {
+    Vec3 { x: v.x * s, y: v.y * s, z: v.z * s }
+}
+
+pub fn Vec3.add_scaled(v: Vec3, o: Vec3, s: f32) -> Vec3 {
+    Vec3 { x: v.x + o.x * s, y: v.y + o.y * s, z: v.z + o.z * s }
+}
+
+pub fn Vec3.neg(v: Vec3) -> Vec3 {
+    Vec3 { x: -v.x, y: -v.y, z: -v.z }
+}
+
+pub fn Vec3.dot(v: Vec3, o: Vec3) -> f32 {
+    v.x * o.x + v.y * o.y + v.z * o.z
+}
+
+pub fn Vec3.cross(v: Vec3, o: Vec3) -> Vec3 {
+    Vec3 {
+        x: v.y * o.z - v.z * o.y,
+        y: v.z * o.x - v.x * o.z,
+        z: v.x * o.y - v.y * o.x,
+    }
+}
+
+pub fn Vec3.length_sq(v: Vec3) -> f32 {
+    v.dot(v)
+}
+
+pub fn Vec3.length(v: Vec3) -> f32 {
+    std.f32.sqrt(v.length_sq())
+}
+
+pub fn Vec3.normalize(v: Vec3) -> Vec3 {
+    let len = v.length()
+    if len == 0.0 { return ZERO }
+    v.scale(1.0 / len)
+}
+
+pub fn Vec3.distance(v: Vec3, o: Vec3) -> f32 {
+    v.sub(o).length()
+}
+
+pub fn Vec3.lerp(v: Vec3, o: Vec3, t: f32) -> Vec3 {
+    Vec3 {
+        x: math3d.lerp(v.x, o.x, t),
+        y: math3d.lerp(v.y, o.y, t),
+        z: math3d.lerp(v.z, o.z, t),
+    }
+}
+
+pub fn Vec3.is_finite(v: Vec3) -> bool {
+    std.f32.is_finite(v.x) && std.f32.is_finite(v.y) && std.f32.is_finite(v.z)
+}

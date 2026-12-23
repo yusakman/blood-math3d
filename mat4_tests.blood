@@ -1,0 +1,182 @@
+namespace math3d
+
+test "identity multiplies to the other operand" {
+    let id = Mat4.identity()
+    let t = Mat4.translation_xyz(1.0, 2.0, 3.0)
+    assert approx_mat(id.mul(t), t, 1e-6)
+    assert approx_mat(t.mul(id), t, 1e-6)
+    assert id.at(0, 0) == 1.0
+    assert id.at(3, 3) == 1.0
+    assert id.at(1, 2) == 0.0
+}
+
+test "translation moves a point and leaves directions alone" {
+    let t = Mat4.translation_xyz(1.0, 2.0, 3.0)
+    assert approx_vec(t.mul_point(ZERO), Vec3 { x: 1.0, y: 2.0, z: 3.0 }, 1e-6)
+    assert approx_vec(t.mul_dir(UNIT_X), UNIT_X, 1e-6)
+    assert approx_vec(Mat4.translation(ONE).mul_point(ONE), Vec3 { x: 2.0, y: 2.0, z: 2.0 }, 1e-6)
+}
+
+test "scale multiplies x/y/z" {
+    let s = Mat4.scale_xyz(2.0, 3.0, 4.0)
+    assert s.at(0, 0) == 2.0
+    assert s.at(1, 1) == 3.0
+    assert s.at(2, 2) == 4.0
+    assert s.at(3, 3) == 1.0
+    assert approx_vec(s.mul_point(ONE), Vec3 { x: 2.0, y: 3.0, z: 4.0 }, 1e-6)
+}
+
+test "rotation_y turns +x toward -z" {
+    let r = Mat4.rotation_y(PI * 0.5)
+    assert approx(r.at(0, 0), 0.0, 1e-5)
+    assert approx(r.at(2, 0), -1.0, 1e-5)
+    assert approx_vec(r.mul_dir(UNIT_X), Vec3 { x: 0.0, y: 0.0, z: -1.0 }, 1e-5)
+}
+
+test "rotation_x and rotation_z are right-handed" {
+    let rx = Mat4.rotation_x(PI * 0.5)
+    assert approx_vec(rx.mul_dir(UNIT_Y), UNIT_Z, 1e-5)
+    let rz = Mat4.rotation_z(PI * 0.5)
+    assert approx_vec(rz.mul_dir(UNIT_X), UNIT_Y, 1e-5)
+}
+
+test "from_trs applies scale, then rotation, then translation" {
+    let t = Vec3 { x: 1.0, y: 2.0, z: 3.0 }
+    let s = Vec3 { x: 2.0, y: 2.0, z: 2.0 }
+    let m = Mat4.from_trs(t, Mat4.rotation_y(PI * 0.5), s)
+    let p = m.mul_point(UNIT_X)
+    assert approx_vec(p, Vec3 { x: 1.0, y: 2.0, z: 1.0 }, 1e-5)
+}
+
+test "mul is associative on fixed matrices" {
+    let a = Mat4.translation_xyz(1.0, 0.0, -2.0)
+    let b = Mat4.rotation_y(0.7)
+    let c = Mat4.scale_xyz(2.0, 3.0, 0.5)
+    assert approx_mat(a.mul(b).mul(c), a.mul(b.mul(c)), 1e-5)
+}
+
+test "transform_point agrees with a hand column-vector multiply" {
+    let m = Mat4.translation_xyz(1.0, 2.0, 3.0).mul(Mat4.scale_xyz(2.0, 2.0, 2.0))
+    let p = Vec3 { x: 4.0, y: 5.0, z: 6.0 }
+    let x = m.m[0] * p.x + m.m[4] * p.y + m.m[8] * p.z + m.m[12]
+    let y = m.m[1] * p.x + m.m[5] * p.y + m.m[9] * p.z + m.m[13]
+    let z = m.m[2] * p.x + m.m[6] * p.y + m.m[10] * p.z + m.m[14]
+    assert approx_vec(m.mul_point(p), Vec3 { x: x, y: y, z: z }, 1e-6)
+    assert approx_vec(m.mul_point(p), Vec3 { x: 9.0, y: 12.0, z: 15.0 }, 1e-6)
+}
+
+test "transpose swaps rows and columns" {
+    let m = Mat4.translation_xyz(1.0, 2.0, 3.0)
+    assert m.transpose().at(3, 0) == 1.0
+    assert m.transpose().at(0, 3) == 0.0
+    assert approx_mat(m.transpose().transpose(), m, 1e-6)
+}
+
+test "determinant matches a hand computation" {
+    assert Mat4.identity().determinant() == 1.0
+    assert approx(Mat4.scale_xyz(2.0, 3.0, 4.0).determinant(), 24.0, 1e-5)
+    assert approx(Mat4.rotation_y(0.9).determinant(), 1.0, 1e-5)
+    assert Mat4.scale_xyz(1.0, 0.0, 1.0).determinant() == 0.0
+}
+
+test "inverse round-trips a scale-rotate-translate matrix" {
+    let m = Mat4.from_trs(
+        Vec3 { x: 3.0, y: -1.0, z: 2.0 },
+        Mat4.rotation_y(0.6).mul(Mat4.rotation_x(-0.3)),
+        Vec3 { x: 2.0, y: 2.0, z: 2.0 },
+    )
+    let inv = m.inverse()
+    assert inv.is_some()
+    let back = inv ?? Mat4.identity()
+    assert approx_mat(back.mul(m), Mat4.identity(), 1e-4)
+    assert approx_mat(m.mul(back), Mat4.identity(), 1e-4)
+}
+
+test "inverse of a singular matrix is None" {
+    assert Mat4.scale_xyz(0.0, 1.0, 1.0).inverse().is_none()
+    assert Mat4.scale_xyz(1.0, 1.0, 0.0).inverse().is_none()
+    let a = Mat4 {
+        m: [
+            1.0, 2.0, 0.0, 0.0,
+            2.0, 4.0, 0.0, 0.0,
+            0.0, 0.0, 1.0, 0.0,
+            0.0, 0.0, 0.0, 1.0,
+        ]
+    }
+    assert a.determinant() == 0.0
+    assert a.inverse().is_none()
+}
+
+test "perspective puts -1 in the w slot" {
+    let p = Mat4.perspective(0.85, 1.0, 0.1, 100.0)
+    assert p.m[11] == -1.0
+    assert p.m[15] == 0.0
+    assert p.m[5] > 0.0
+    assert p.is_finite()
+}
+
+test "ortho maps the view volume onto the unit cube" {
+    let o = Mat4.ortho(-1.0, 1.0, -1.0, 1.0, 0.1, 100.0)
+    let corner = o.mul_point(Vec3 { x: 1.0, y: 1.0, z: -1.0 })
+    assert approx(o.m[0], 1.0, 1e-6)
+    assert approx(o.m[5], 1.0, 1e-6)
+    assert approx(o.m[10], 2.0 / 99.9, 1e-6)
+    assert o.m[10] > 0.0
+    assert approx(corner.x, 1.0, 1e-5)
+    assert approx(corner.y, 1.0, 1e-5)
+}
+
+test "look_at looks down -z from the eye and keeps +y up" {
+    let v = Mat4.look_at(Vec3 { x: 0.0, y: 0.0, z: 5.0 }, ZERO, UP)
+    let origin = v.mul_point(ZERO)
+    assert approx(origin.x, 0.0, 1e-5)
+    assert approx(origin.y, 0.0, 1e-5)
+    assert approx(origin.z, -5.0, 1e-5)
+    let above = v.mul_point(Vec3 { x: 0.0, y: 1.0, z: 0.0 })
+    assert above.y > 0.5
+}
+
+test "mat4 property: inverse round-trips a random TRS matrix" (seed: u64) {
+    verify.property(seed: seed, trials: 100) { mut t =>
+        let tr = Vec3 {
+            x: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+            y: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+            z: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+        }
+        let yaw = (std.u64.to_f32(t.uint_span(0, 628)) - 314.0) / 100.0
+        let sc = Vec3 {
+            x: (std.u64.to_f32(t.uint_span(0, 400)) + 50.0) / 100.0,
+            y: (std.u64.to_f32(t.uint_span(0, 400)) + 50.0) / 100.0,
+            z: (std.u64.to_f32(t.uint_span(0, 400)) + 50.0) / 100.0,
+        }
+        let m = Mat4.from_trs(tr, Mat4.rotation_y(yaw), sc)
+        let inv = m.inverse()
+        let ok = inv.is_some()
+        let back = inv ?? Mat4.identity()
+        ok && approx_mat(back.mul(m), Mat4.identity(), 1e-3)
+    }
+}
+
+test "mat4 property: look_at puts the target on the -z axis" (seed: u64) {
+    verify.property(seed: seed, trials: 100) { mut t =>
+        let eye = Vec3 {
+            x: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+            y: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+            z: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+        }
+        let tgt = Vec3 {
+            x: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+            y: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+            z: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+        }
+        let d = tgt.sub(eye)
+        if d.length_sq() > 0.01 && std.f32.abs(d.normalize().dot(UP)) < 0.95 {
+            let v = Mat4.look_at(eye, tgt, UP)
+            let p = v.mul_point(tgt)
+            approx(p.x, 0.0, 1e-3) && approx(p.y, 0.0, 1e-3)
+                && approx(p.z, -d.length(), 1e-3)
+        } else {
+            true
+        }
+    }
+}

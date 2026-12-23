@@ -1,0 +1,21 @@
+namespace math3d
+
+pub fn ortho_probe(left: f32, right: f32, near: f32, far: f32) -> f32 {
+    let lr = 1.0 / (left - right)
+    let nf = 2.0 / (far - near)
+    let a = 2.0 / (right - left)
+    let tx = (left + right) * lr
+    a + nf + tx + (-nf * near)
+}
+
+pub fn ortho_probe2(left: f32, right: f32, near: f32, far: f32) -> f32 {
+    let nf = 2.0 / (far - near)
+    nf
+}
+
+pub fn ortho_probe3(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32) -> f32 {
+    let lr = 1.0 / (left - right)
+    let bt = 1.0 / (bottom - top)
+    let nf = 2.0 / (far - near)
+    lr + bt + nf + (left + right) * lr + (top + bottom) * bt + (-nf * near)
+}

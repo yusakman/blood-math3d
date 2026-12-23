@@ -1,0 +1,72 @@
+namespace math3d
+
+test "clamp pins boundary values" {
+    assert clamp(-1.0, 0.0, 1.0) == 0.0
+    assert clamp(0.5, 0.0, 1.0) == 0.5
+    assert clamp(2.0, 0.0, 1.0) == 1.0
+    assert clamp(5.0, 5.0, 5.0) == 5.0
+}
+
+test "lerp is unclamped and hits its endpoints" {
+    assert lerp(2.0, 6.0, 0.0) == 2.0
+    assert lerp(2.0, 6.0, 1.0) == 6.0
+    assert approx(lerp(2.0, 6.0, 0.25), 3.0, 1e-6)
+    assert approx(lerp(2.0, 6.0, 2.0), 10.0, 1e-6)
+}
+
+test "smoothstep is monotonic and clamped outside its edges" {
+    assert smoothstep(2.0, 4.0, 1.0) == 0.0
+    assert smoothstep(2.0, 4.0, 2.0) == 0.0
+    assert smoothstep(2.0, 4.0, 3.0) == 0.5
+    assert smoothstep(2.0, 4.0, 4.0) == 1.0
+    assert smoothstep(2.0, 4.0, 5.0) == 1.0
+    let ok = true
+    let prev = smoothstep(2.0, 4.0, 2.0)
+    for i in 1..=10 {
+        let x = 2.0 + i.to_f32() * 0.2
+        let v = smoothstep(2.0, 4.0, x)
+        if v < prev { ok = false }
+        prev = v
+    }
+    assert ok
+}
+
+test "damp stays put at target and moves without overshoot" {
+    assert damp(3.0, 3.0, 6.0, 0.016) == 3.0
+    let near = damp(0.0, 1.0, 6.0, 0.016)
+    assert near > 0.0 && near < 1.0
+    assert near == damp(0.0, 1.0, 6.0, 0.016)
+    let step = damp(0.0, 1.0, 6.0, 0.016)
+    assert damp(step, 1.0, 6.0, 0.016) > step
+}
+
+test "ease_out_cubic hits its endpoints and clamps" {
+    assert ease_out_cubic(0.0) == 0.0
+    assert ease_out_cubic(1.0) == 1.0
+    assert ease_out_cubic(-2.0) == 0.0
+    assert ease_out_cubic(3.0) == 1.0
+    assert approx(ease_out_cubic(0.5), 0.875, 1e-6)
+    assert ease_out_cubic(0.25) < ease_out_cubic(0.75)
+}
+
+test "shortest_angle wraps large and negative turns" {
+    assert approx(shortest_angle(0.0, PI * 0.5), PI * 0.5, 1e-5)
+    assert approx(shortest_angle(0.0, PI * 1.5), -PI * 0.5, 1e-5)
+    assert approx(shortest_angle(PI, -PI * 0.5), PI * 0.5, 1e-5)
+    assert approx(shortest_angle(0.0, -PI), -PI, 1e-5)
+    assert approx(shortest_angle(1.0, 1.0), 0.0, 1e-6)
+}
+
+test "damp_angle takes the short way around" {
+    let cur = 0.1
+    let tgt = PI * 2.0 - 0.1
+    let next = damp_angle(cur, tgt, 6.0, 0.016)
+    assert next < cur
+    assert approx(damp_angle(cur, cur, 6.0, 0.016), cur, 1e-6)
+}
+
+test "degree conversion constants round-trip" {
+    assert approx(DEG2RAD * RAD2DEG, 1.0, 1e-6)
+    assert approx(TAU, PI * 2.0, 1e-6)
+    assert approx(HALF_PI, PI * 0.5, 1e-6)
+}

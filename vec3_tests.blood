@@ -1,0 +1,82 @@
+namespace math3d
+
+test "cross product follows the right-hand rule" {
+    assert approx_vec(UNIT_X.cross(UNIT_Y), UNIT_Z, 1e-6)
+    assert approx_vec(UNIT_Y.cross(UNIT_Z), UNIT_X, 1e-6)
+    assert approx_vec(UNIT_Z.cross(UNIT_X), UNIT_Y, 1e-6)
+    assert approx_vec(UNIT_Y.cross(UNIT_X), UNIT_Z.neg(), 1e-6)
+}
+
+test "dot product is symmetric and detects perpendicular axes" {
+    let a = Vec3 { x: 1.0, y: 2.0, z: 3.0 }
+    let b = Vec3 { x: -4.0, y: 5.0, z: 0.5 }
+    assert a.dot(b) == b.dot(a)
+    assert UNIT_X.dot(UNIT_Y) == 0.0
+    assert UNIT_X.dot(UNIT_X) == 1.0
+    assert a.length_sq() == 14.0
+}
+
+test "length, normalize and zero-safety" {
+    let v = Vec3 { x: 3.0, y: 4.0, z: 0.0 }
+    assert approx(v.length(), 5.0, 1e-6)
+    assert approx(v.normalize().length(), 1.0, 1e-6)
+    assert approx_vec(v.normalize(), Vec3 { x: 0.6, y: 0.8, z: 0.0 }, 1e-6)
+    assert ZERO.normalize().x == 0.0
+    assert ZERO.normalize().y == 0.0
+    assert ZERO.normalize().z == 0.0
+    assert ZERO.length() == 0.0
+}
+
+test "add, sub, scale, add_scaled and neg" {
+    let a = Vec3 { x: 1.0, y: 2.0, z: 3.0 }
+    let b = Vec3 { x: 4.0, y: 5.0, z: 6.0 }
+    assert approx_vec(a.add(b), Vec3 { x: 5.0, y: 7.0, z: 9.0 }, 1e-6)
+    assert approx_vec(b.sub(a), Vec3 { x: 3.0, y: 3.0, z: 3.0 }, 1e-6)
+    assert approx_vec(a.scale(2.0), Vec3 { x: 2.0, y: 4.0, z: 6.0 }, 1e-6)
+    assert approx_vec(a.add_scaled(b, 0.5), Vec3 { x: 3.0, y: 4.5, z: 6.0 }, 1e-6)
+    assert approx_vec(a.neg().neg(), a, 1e-6)
+    assert approx_vec(UNIT_X.neg(), Vec3 { x: -1.0, y: 0.0, z: 0.0 }, 1e-6)
+}
+
+test "distance and lerp" {
+    assert approx(UNIT_X.distance(UNIT_Y), std.f32.sqrt(2.0), 1e-6)
+    let mid = ZERO.lerp(ONE, 0.5)
+    assert approx_vec(mid, Vec3 { x: 0.5, y: 0.5, z: 0.5 }, 1e-6)
+    assert approx_vec(ZERO.lerp(ONE, 0.0), ZERO, 1e-6)
+    assert approx_vec(ZERO.lerp(ONE, 1.0), ONE, 1e-6)
+}
+
+test "constants have their documented values" {
+    assert ZERO.x == 0.0 && ZERO.y == 0.0 && ZERO.z == 0.0
+    assert ONE.x == 1.0 && ONE.y == 1.0 && ONE.z == 1.0
+    assert UNIT_Y.x == UP.x && UNIT_Y.y == UP.y && UNIT_Y.z == UP.z
+    assert ZERO.is_finite()
+    assert !Vec3 { x: std.f32.NAN, y: 0.0, z: 0.0 }.is_finite()
+}
+
+test "vec3 property: length is non-negative and scaling is homogeneous" (seed: u64) {
+    verify.property(seed: seed, trials: 200) { mut t =>
+        let v = Vec3 {
+            x: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+            y: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+            z: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+        }
+        let s = 2.0
+        v.length() >= 0.0 && approx(v.scale(s).length(), v.length() * s, 1e-3)
+    }
+}
+
+test "vec3 property: normalize yields a unit vector" (seed: u64) {
+    verify.property(seed: seed, trials: 200) { mut t =>
+        let v = Vec3 {
+            x: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+            y: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+            z: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+        }
+        if v.length_sq() > 1e-6 {
+            approx(v.normalize().length(), 1.0, 1e-4)
+        } else {
+            true
+        }
+    }
+}

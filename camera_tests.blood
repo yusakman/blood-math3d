@@ -1,0 +1,92 @@
+namespace math3d
+
+test "rig defaults match the portfolio constants" {
+    let rig = CameraRig.new()
+    assert rig.yaw == 0.0
+    assert rig.follow_lambda == 6.0
+    assert rig.look_height == 1.1
+    assert approx(rig.pitch_min, 0.12 * PI, 1e-6)
+    assert approx(rig.pitch_max, 0.52 * PI, 1e-6)
+    assert rig.min_distance == 2.5
+    assert rig.max_distance == 9.0
+    assert rig.orbit_sensitivity == 0.005
+    assert rig.zoom_sensitivity == 0.0015
+    assert rig.target.y == 1.1
+    assert rig.pitch > rig.pitch_min && rig.pitch < rig.pitch_max
+    assert rig.distance > rig.min_distance && rig.distance < rig.max_distance
+}
+
+test "eye sits behind and above the target at rest" {
+    let rig = CameraRig.new()
+    let eye = rig.eye()
+    assert approx(eye.x, 0.0, 1e-5)
+    assert eye.y > rig.look_height
+    assert eye.z > 1.5
+    assert approx(eye.distance(rig.target), rig.distance, 1e-4)
+}
+
+test "follow damps the target toward the character" {
+    let rig = CameraRig.new()
+    rig.follow(10.0, 0.0, 0.016)
+    assert rig.target.x > 0.0 && rig.target.x < 1.0
+    assert rig.target.y == 1.1
+    assert rig.target.z == 0.0
+}
+
+test "basis is forward toward the target and right perpendicular" {
+    let rig = CameraRig.new()
+    rig.target = Vec3 { x: 0.0, y: 1.1, z: 0.0 }
+    rig.distance = 5.0
+    let (fwd, right) = rig.basis()
+    assert approx(fwd.x, 0.0, 1e-5)
+    assert fwd.z < -0.99
+    assert right.x > 0.99
+    assert approx(right.z, 0.0, 1e-5)
+    assert approx(fwd.length(), 1.0, 1e-5)
+    assert approx(right.length(), 1.0, 1e-5)
+    assert approx(fwd.dot(right), 0.0, 1e-5)
+}
+
+test "orbit clamps pitch and zoom stays in range" {
+    let rig = CameraRig.new()
+    rig.orbit(100.0, 10000.0)
+    assert rig.yaw < 0.0
+    assert rig.pitch <= rig.pitch_max
+    rig.orbit(0.0, -10000.0)
+    assert rig.pitch >= rig.pitch_min
+    assert rig.zoom(-100000.0) == rig.min_distance
+    assert rig.zoom(100000.0) == rig.max_distance
+    assert rig.distance == rig.max_distance
+}
+
+test "orbit returns the pointer to the same pitch within the clamps" {
+    let rig = CameraRig.new()
+    rig.orbit(0.0, 40.0)
+    let lifted = rig.pitch
+    rig.orbit(0.0, -40.0)
+    assert lifted > CameraRig.new().pitch
+    assert approx(rig.pitch, CameraRig.new().pitch, 1e-5)
+}
+
+test "camera property: basis is orthonormal and unit length" (seed: u64) {
+    verify.property(seed: seed, trials: 100) { mut t =>
+        let rig = CameraRig.new()
+        rig.yaw = (std.u64.to_f32(t.uint_span(0, 6283)) - 3141.0) / 1000.0
+        rig.pitch = 0.12 * PI + std.u64.to_f32(t.uint_span(0, 400)) / 1000.0
+        let (fwd, right) = rig.basis()
+        approx(fwd.length(), 1.0, 1e-4)
+            && approx(right.length(), 1.0, 1e-4)
+            && approx(fwd.dot(right), 0.0, 1e-4)
+            && approx(fwd.y, 0.0, 1e-5)
+            && approx(right.y, 0.0, 1e-5)
+    }
+}
+
+test "camera property: eye stays at the rig distance from the target" (seed: u64) {
+    verify.property(seed: seed, trials: 100) { mut t =>
+        let rig = CameraRig.new()
+        rig.distance = 2.5 + std.u64.to_f32(t.uint_span(0, 650)) / 100.0
+        rig.pitch = 0.12 * PI + std.u64.to_f32(t.uint_span(0, 400)) / 1000.0
+        approx(rig.eye().distance(rig.target), rig.distance, 1e-3)
+    }
+}

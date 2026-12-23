@@ -1,0 +1,41 @@
+namespace math3d
+
+pub const PI: f32 = std.f32.PI
+pub const TAU: f32 = std.f32.TAU
+pub const HALF_PI: f32 = std.f32.HALF_PI
+pub const DEG2RAD: f32 = PI / 180.0
+pub const RAD2DEG: f32 = 180.0 / PI
+
+pub fn clamp(x: f32, lo: f32, hi: f32) -> f32 requires lo <= hi {
+    if x < lo { return lo }
+    if x > hi { return hi }
+    x
+}
+
+pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
+
+pub fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
+    let t = clamp((x - edge0) / (edge1 - edge0), 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+
+pub fn damp(current: f32, target: f32, lambda: f32, dt: f32) -> f32 {
+    lerp(current, target, 1.0 - std.f32.exp(-lambda * dt))
+}
+
+pub fn ease_out_cubic(t: f32) -> f32 {
+    let x = clamp(t, 0.0, 1.0)
+    let inv = 1.0 - x
+    1.0 - inv * inv * inv
+}
+
+pub fn shortest_angle(from: f32, to: f32) -> f32 {
+    let d = (to - from) % TAU
+    if d > PI { d - TAU } else if d < -PI { d + TAU } else { d }
+}
+
+pub fn damp_angle(current: f32, target: f32, lambda: f32, dt: f32) -> f32 {
+    current + shortest_angle(current, target) * (1.0 - std.f32.exp(-lambda * dt))
+}

@@ -1,0 +1,98 @@
+namespace math3d
+
+/// Spherical third-person camera rig: an orbit target plus a spherical offset.
+@derive(Copy)
+pub struct CameraRig {
+    pub yaw: f32
+    pub pitch: f32
+    pub distance: f32
+    pub target: Vec3
+    pub follow_lambda: f32
+    pub look_height: f32
+    pub pitch_min: f32
+    pub pitch_max: f32
+    pub min_distance: f32
+    pub max_distance: f32
+    pub orbit_sensitivity: f32
+    pub zoom_sensitivity: f32
+}
+
+pub const DEFAULT_CAM_YAW: f32 = 0.0
+pub const DEFAULT_CAM_PITCH: f32 = 0.42
+pub const DEFAULT_CAM_DISTANCE: f32 = 5.0
+pub const CAM_FOLLOW_LAMBDA: f32 = 6.0
+pub const CAM_LOOK_HEIGHT: f32 = 1.1
+pub const CAM_PITCH_MIN: f32 = 0.12 * PI
+pub const CAM_PITCH_MAX: f32 = 0.52 * PI
+pub const CAM_MIN_DISTANCE: f32 = 2.5
+pub const CAM_MAX_DISTANCE: f32 = 9.0
+pub const ORBIT_SENSITIVITY: f32 = 0.005
+pub const ZOOM_SENSITIVITY: f32 = 0.0015
+
+pub fn CameraRig.new() -> CameraRig {
+    CameraRig {
+        yaw: DEFAULT_CAM_YAW,
+        pitch: DEFAULT_CAM_PITCH,
+        distance: DEFAULT_CAM_DISTANCE,
+        target: Vec3 { x: 0.0, y: CAM_LOOK_HEIGHT, z: 0.0 },
+        follow_lambda: CAM_FOLLOW_LAMBDA,
+        look_height: CAM_LOOK_HEIGHT,
+        pitch_min: CAM_PITCH_MIN,
+        pitch_max: CAM_PITCH_MAX,
+        min_distance: CAM_MIN_DISTANCE,
+        max_distance: CAM_MAX_DISTANCE,
+        orbit_sensitivity: ORBIT_SENSITIVITY,
+        zoom_sensitivity: ZOOM_SENSITIVITY,
+    }
+}
+
+/// Pitch is measured from +Y, so a small pitch sits high above the target and
+/// a pitch near half_pi is at eye level.
+pub fn CameraRig.eye(rig: CameraRig) -> Vec3 {
+    let horiz = rig.distance * std.f32.sin(rig.pitch)
+    Vec3 {
+        x: rig.target.x + horiz * std.f32.sin(rig.yaw),
+        y: rig.target.y + rig.distance * std.f32.cos(rig.pitch),
+        z: rig.target.z + horiz * std.f32.cos(rig.yaw),
+    }
+}
+
+/// Camera-relative ground basis `(forward, right)`, flattened to the XZ plane.
+pub fn CameraRig.basis(rig: CameraRig) -> (Vec3, Vec3) {
+    let eye = rig.eye()
+    let fx = rig.target.x - eye.x
+    let fz = rig.target.z - eye.z
+    let len = std.f32.sqrt(fx * fx + fz * fz)
+    if len < 0.00001 {
+        return (Vec3 { x: 0.0, y: 0.0, z: -1.0 }, Vec3 { x: 1.0, y: 0.0, z: 0.0 })
+    }
+    let nx = fx / len
+    let nz = fz / len
+    (
+        Vec3 { x: nx, y: 0.0, z: nz },
+        Vec3 { x: -nz, y: 0.0, z: nx },
+    )
+}
+
+/// Damp the orbit target toward the character at `(px, pz)` on the ground.
+pub fn CameraRig.follow(mut rig: CameraRig, px: f32, pz: f32, dt: f32) {
+    rig.target.x = damp(rig.target.x, px, rig.follow_lambda, dt)
+    rig.target.y = damp(rig.target.y, rig.look_height, rig.follow_lambda, dt)
+    rig.target.z = damp(rig.target.z, pz, rig.follow_lambda, dt)
+}
+
+/// Orbit input from a pointer drag in pixels.
+pub fn CameraRig.orbit(mut rig: CameraRig, dx_px: f32, dy_px: f32) {
+    rig.yaw -= dx_px * rig.orbit_sensitivity
+    rig.pitch = clamp(rig.pitch + dy_px * rig.orbit_sensitivity, rig.pitch_min, rig.pitch_max)
+}
+
+/// Apply wheel input to the orbit distance; returns the new distance.
+pub fn CameraRig.zoom(mut rig: CameraRig, wheel: f32) -> f32 {
+    rig.distance = clamp(
+        rig.distance + wheel * rig.zoom_sensitivity,
+        rig.min_distance,
+        rig.max_distance,
+    )
+    rig.distance
+}

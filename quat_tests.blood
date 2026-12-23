@@ -1,0 +1,127 @@
+namespace math3d
+
+pub fn approx_quat(a: Quat, b: Quat, eps: f32) -> bool {
+    approx(a.x, b.x, eps) && approx(a.y, b.y, eps)
+        && approx(a.z, b.z, eps) && approx(a.w, b.w, eps)
+}
+
+test "identity is the neutral element of the Hamilton product" {
+    let q = Quat.from_axis_angle(UNIT_Y, PI * 0.5)
+    let id = Quat.identity()
+    assert approx_quat(id.mul(q), q, 1e-6)
+    assert approx_quat(q.mul(id), q, 1e-6)
+    assert id.x == 0.0 && id.y == 0.0 && id.z == 0.0 && id.w == 1.0
+}
+
+test "axis-angle rotates a vector about the axis" {
+    let q = Quat.from_axis_angle(UP, PI * 0.5)
+    assert approx_vec(q.rotate_vec3(UNIT_X), Vec3 { x: 0.0, y: 0.0, z: -1.0 }, 1e-5)
+    assert approx_vec(q.rotate_vec3(UP), UP, 1e-5)
+    let rz = Quat.from_axis_angle(UNIT_Z, PI * 0.5)
+    assert approx_vec(rz.rotate_vec3(UNIT_X), UNIT_Y, 1e-5)
+}
+
+test "zero axis produces the identity" {
+    let q = Quat.from_axis_angle(ZERO, 1.0)
+    assert approx_quat(q, Quat.identity(), 1e-6)
+    let n = Quat { x: 0.0, y: 0.0, z: 0.0, w: 0.0 }.normalize()
+    assert approx_quat(n, Quat.identity(), 1e-6)
+}
+
+test "conjugate undoes a rotation" {
+    let q = Quat.from_axis_angle(Vec3 { x: 1.0, y: 2.0, z: -1.0 }, 0.9)
+    assert approx_quat(q.mul(q.conjugate()), Quat.identity(), 1e-5)
+    assert approx_quat(q.conjugate().mul(q), Quat.identity(), 1e-5)
+}
+
+test "to_mat4 agrees with a hand-built rotation_y" {
+    let q = Quat.from_axis_angle(UNIT_Y, PI * 0.5)
+    let m = q.to_mat4()
+    assert approx(m.at(0, 0), std.f32.cos(PI * 0.5), 1e-5)
+    assert approx(m.at(2, 0), -std.f32.sin(PI * 0.5), 1e-5)
+    assert approx(m.at(0, 2), std.f32.sin(PI * 0.5), 1e-5)
+    assert approx(m.at(2, 2), std.f32.cos(PI * 0.5), 1e-5)
+    assert m.at(3, 3) == 1.0
+}
+
+test "to_mat4 rotates like Mat4.rotation_y on a point" {
+    let q = Quat.from_axis_angle(UNIT_Y, 1.2)
+    let m = q.to_mat4()
+    let r = Mat4.rotation_y(1.2)
+    let p = Vec3 { x: 0.3, y: -0.4, z: 0.8 }
+    assert approx_vec(m.mul_point(p), r.mul_point(p), 1e-5)
+    assert approx_vec(q.rotate_vec3(p), r.mul_point(p), 1e-5)
+}
+
+test "from_mat4 inverts to_mat4 for axis-aligned rotations" {
+    let q = Quat.from_axis_angle(Vec3 { x: 1.0, y: 0.0, z: 0.0 }, 0.8)
+    let back = Quat.from_mat4(q.to_mat4())
+    assert approx_quat(back, q, 1e-4)
+    let q2 = Quat.from_axis_angle(Vec3 { x: 0.0, y: 1.0, z: 0.0 }, -1.9)
+    assert approx_quat(Quat.from_mat4(q2.to_mat4()), q2, 1e-4)
+    let q3 = Quat.from_axis_angle(Vec3 { x: 0.0, y: 0.0, z: 1.0 }, 2.4)
+    assert approx_quat(Quat.from_mat4(q3.to_mat4()), q3, 1e-4)
+}
+
+test "from_euler_xyz composes x, then y, then z" {
+    let e = Vec3 { x: 0.3, y: 0.7, z: -1.1 }
+    let q = Quat.from_euler_xyz(e)
+    let m = Mat4.rotation_x(e.x).mul(Mat4.rotation_y(e.y)).mul(Mat4.rotation_z(e.z))
+    let p = Vec3 { x: 1.0, y: 2.0, z: -3.0 }
+    assert approx_vec(q.rotate_vec3(p), m.mul_point(p), 1e-4)
+}
+
+test "slerp hits both endpoints and takes the short path" {
+    let a = Quat.identity()
+    let b = Quat.from_axis_angle(UNIT_Y, PI * 0.5)
+    assert approx_quat(a.slerp(b, 0.0), a, 1e-5)
+    assert approx_quat(a.slerp(b, 1.0), b, 1e-5)
+    let mid = a.slerp(b, 0.5)
+    let expected = Quat.from_axis_angle(UNIT_Y, PI * 0.25)
+    assert approx_quat(mid, expected, 1e-4)
+    assert approx(mid.length(), 1.0, 1e-5)
+}
+
+test "slerp negates the target on a negative dot" {
+    let a = Quat.from_axis_angle(UP, PI * 0.5)
+    let b = Quat { x: -a.x, y: -a.y, z: -a.z, w: -a.w }
+    let mid = a.slerp(b, 0.5)
+    assert approx_quat(mid, a, 1e-4)
+}
+
+test "quaternion property: rotation preserves vector length" (seed: u64) {
+    verify.property(seed: seed, trials: 200) { mut t =>
+        let axis_raw = Vec3 {
+            x: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+            y: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+            z: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+        }
+        let angle = (std.u64.to_f32(t.uint_span(0, 6283)) - 3141.0) / 1000.0
+        let v = Vec3 {
+            x: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+            y: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+            z: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+        }
+        let q = Quat.from_axis_angle(axis_raw, angle)
+        approx(q.normalize().length(), 1.0, 1e-4)
+            && approx(q.rotate_vec3(v).length(), v.length(), 1e-3)
+    }
+}
+
+test "quaternion property: to_mat4 matches rotate_vec3" (seed: u64) {
+    verify.property(seed: seed, trials: 200) { mut t =>
+        let axis = Vec3 {
+            x: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+            y: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+            z: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+        }
+        let angle = (std.u64.to_f32(t.uint_span(0, 6283)) - 3141.0) / 1000.0
+        let v = Vec3 {
+            x: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+            y: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+            z: (std.u64.to_f32(t.uint_span(0, 2000)) - 1000.0) / 100.0,
+        }
+        let q = Quat.from_axis_angle(axis, angle)
+        approx_vec(q.to_mat4().mul_dir(v), q.rotate_vec3(v), 1e-3)
+    }
+}

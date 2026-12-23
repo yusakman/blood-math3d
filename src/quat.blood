@@ -1,0 +1,175 @@
+namespace math3d
+
+/// Hamilton quaternion, `(0, 0, 0, 1)` is the identity rotation.
+@derive(Copy)
+pub struct Quat {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+    pub w: f32
+}
+
+pub const QUAT_IDENTITY: Quat = Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }
+
+pub fn Quat.identity() -> Quat {
+    QUAT_IDENTITY
+}
+
+pub fn Quat.from_axis_angle(axis: Vec3, radians: f32) -> Quat {
+    let n = axis.normalize()
+    if n.length_sq() == 0.0 { return QUAT_IDENTITY }
+    let half = radians * 0.5
+    let s = std.f32.sin(half)
+    Quat { x: n.x * s, y: n.y * s, z: n.z * s, w: std.f32.cos(half) }
+}
+
+/// Intrinsic XYZ order: `Rx(x) * Ry(y) * Rz(z)`.
+pub fn Quat.from_euler_xyz(e: Vec3) -> Quat {
+    let qx = Quat.from_axis_angle(UNIT_X, e.x)
+    let qy = Quat.from_axis_angle(UNIT_Y, e.y)
+    let qz = Quat.from_axis_angle(UNIT_Z, e.z)
+    qx.mul(qy).mul(qz)
+}
+
+pub fn Quat.from_mat4(m: Mat4) -> Quat {
+    let m00 = m.m[0]
+    let m01 = m.m[4]
+    let m02 = m.m[8]
+    let m10 = m.m[1]
+    let m11 = m.m[5]
+    let m12 = m.m[9]
+    let m20 = m.m[2]
+    let m21 = m.m[6]
+    let m22 = m.m[10]
+
+    let trace = m00 + m11 + m22
+    if trace > 0.0 {
+        let s = std.f32.sqrt(trace + 1.0) * 2.0
+        return Quat {
+            x: (m21 - m12) / s,
+            y: (m02 - m20) / s,
+            z: (m10 - m01) / s,
+            w: 0.25 * s,
+        }
+    }
+    if m00 > m11 && m00 > m22 {
+        let s = std.f32.sqrt(1.0 + m00 - m11 - m22) * 2.0
+        return Quat {
+            x: 0.25 * s,
+            y: (m01 + m10) / s,
+            z: (m02 + m20) / s,
+            w: (m21 - m12) / s,
+        }
+    }
+    if m11 > m22 {
+        let s = std.f32.sqrt(1.0 + m11 - m00 - m22) * 2.0
+        return Quat {
+            x: (m01 + m10) / s,
+            y: 0.25 * s,
+            z: (m12 + m21) / s,
+            w: (m02 - m20) / s,
+        }
+    }
+    let s = std.f32.sqrt(1.0 + m22 - m00 - m11) * 2.0
+    Quat {
+        x: (m02 + m20) / s,
+        y: (m12 + m21) / s,
+        z: 0.25 * s,
+        w: (m10 - m01) / s,
+    }
+}
+
+pub fn Quat.mul(a: Quat, b: Quat) -> Quat {
+    Quat {
+        x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+        y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+        z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+        w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+    }
+}
+
+pub fn Quat.conjugate(q: Quat) -> Quat {
+    Quat { x: -q.x, y: -q.y, z: -q.z, w: q.w }
+}
+
+pub fn Quat.length_sq(q: Quat) -> f32 {
+    q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w
+}
+
+pub fn Quat.length(q: Quat) -> f32 {
+    std.f32.sqrt(q.length_sq())
+}
+
+pub fn Quat.normalize(q: Quat) -> Quat {
+    let len = q.length()
+    if len == 0.0 { return QUAT_IDENTITY }
+    let inv = 1.0 / len
+    Quat { x: q.x * inv, y: q.y * inv, z: q.z * inv, w: q.w * inv }
+}
+
+/// Rotation-only matrix for `q`; the input is assumed normalised.
+pub fn Quat.to_mat4(q: Quat) -> Mat4 {
+    let x2 = q.x + q.x
+    let y2 = q.y + q.y
+    let z2 = q.z + q.z
+    let xx = q.x * x2
+    let xy = q.x * y2
+    let xz = q.x * z2
+    let yy = q.y * y2
+    let yz = q.y * z2
+    let zz = q.z * z2
+    let wx = q.w * x2
+    let wy = q.w * y2
+    let wz = q.w * z2
+
+    Mat4 {
+        m: [
+            1.0 - (yy + zz), xy + wz, xz - wy, 0.0,
+            xy - wz, 1.0 - (xx + zz), yz + wx, 0.0,
+            xz + wy, yz - wx, 1.0 - (xx + yy), 0.0,
+            0.0, 0.0, 0.0, 1.0,
+        ]
+    }
+}
+
+pub fn Quat.rotate_vec3(q: Quat, v: Vec3) -> Vec3 {
+    let u = Vec3 { x: q.x, y: q.y, z: q.z }
+    let uv = u.cross(v)
+    let uuv = u.cross(uv)
+    v.add(uv.scale(2.0 * q.w)).add(uuv.scale(2.0))
+}
+
+/// Spherical interpolation along the shortest path.
+pub fn Quat.slerp(a: Quat, b: Quat, t: f32) -> Quat {
+    let dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w
+    let abs_dot = if dot < 0.0 { -dot } else { dot }
+    let end = if dot < 0.0 {
+        Quat { x: -b.x, y: -b.y, z: -b.z, w: -b.w }
+    } else {
+        b
+    }
+    if abs_dot > 0.9995 {
+        return Quat {
+            x: math3d.lerp(a.x, end.x, t),
+            y: math3d.lerp(a.y, end.y, t),
+            z: math3d.lerp(a.z, end.z, t),
+            w: math3d.lerp(a.w, end.w, t),
+        }
+        .normalize()
+    }
+    let theta = std.f32.acos(math3d.clamp(abs_dot, -1.0, 1.0))
+    let sin_theta = std.f32.sin(theta)
+    let s0 = std.f32.sin((1.0 - t) * theta) / sin_theta
+    let s1 = std.f32.sin(t * theta) / sin_theta
+    Quat {
+        x: a.x * s0 + end.x * s1,
+        y: a.y * s0 + end.y * s1,
+        z: a.z * s0 + end.z * s1,
+        w: a.w * s0 + end.w * s1,
+    }
+}
+
+pub fn Quat.is_finite(q: Quat) -> bool {
+    std.f32.is_finite(q.x) && std.f32.is_finite(q.y)
+        && std.f32.is_finite(q.z) && std.f32.is_finite(q.w)
+}

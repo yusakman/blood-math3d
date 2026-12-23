@@ -1,0 +1,299 @@
+namespace math3d
+
+/// Column-major 4x4 matrix: `m[row + col * 4]`, the layout WebGL and glMatrix use.
+@derive(Copy)
+pub struct Mat4 {
+    pub m: [f32; 16]
+}
+
+pub fn Mat4.identity() -> Mat4 {
+    Mat4 {
+        m: [
+            1.0, 0.0, 0.0, 0.0,
+            0.0, 1.0, 0.0, 0.0,
+            0.0, 0.0, 1.0, 0.0,
+            0.0, 0.0, 0.0, 1.0,
+        ]
+    }
+}
+
+pub fn Mat4.at(m: Mat4, row: u64, col: u64) -> f32 requires row < 4 requires col < 4 {
+    m.m[row + col * 4]
+}
+
+pub fn Mat4.translation(t: Vec3) -> Mat4 {
+    Mat4 {
+        m: [
+            1.0, 0.0, 0.0, 0.0,
+            0.0, 1.0, 0.0, 0.0,
+            0.0, 0.0, 1.0, 0.0,
+            t.x, t.y, t.z, 1.0,
+        ]
+    }
+}
+
+pub fn Mat4.translation_xyz(x: f32, y: f32, z: f32) -> Mat4 {
+    Mat4.translation(Vec3 { x: x, y: y, z: z })
+}
+
+pub fn Mat4.scale(s: Vec3) -> Mat4 {
+    Mat4 {
+        m: [
+            s.x, 0.0, 0.0, 0.0,
+            0.0, s.y, 0.0, 0.0,
+            0.0, 0.0, s.z, 0.0,
+            0.0, 0.0, 0.0, 1.0,
+        ]
+    }
+}
+
+pub fn Mat4.scale_xyz(x: f32, y: f32, z: f32) -> Mat4 {
+    Mat4.scale(Vec3 { x: x, y: y, z: z })
+}
+
+pub fn Mat4.rotation_x(radians: f32) -> Mat4 {
+    let c = std.f32.cos(radians)
+    let s = std.f32.sin(radians)
+    Mat4 {
+        m: [
+            1.0, 0.0, 0.0, 0.0,
+            0.0, c, s, 0.0,
+            0.0, -s, c, 0.0,
+            0.0, 0.0, 0.0, 1.0,
+        ]
+    }
+}
+
+pub fn Mat4.rotation_y(radians: f32) -> Mat4 {
+    let c = std.f32.cos(radians)
+    let s = std.f32.sin(radians)
+    Mat4 {
+        m: [
+            c, 0.0, -s, 0.0,
+            0.0, 1.0, 0.0, 0.0,
+            s, 0.0, c, 0.0,
+            0.0, 0.0, 0.0, 1.0,
+        ]
+    }
+}
+
+pub fn Mat4.rotation_z(radians: f32) -> Mat4 {
+    let c = std.f32.cos(radians)
+    let s = std.f32.sin(radians)
+    Mat4 {
+        m: [
+            c, s, 0.0, 0.0,
+            -s, c, 0.0, 0.0,
+            0.0, 0.0, 1.0, 0.0,
+            0.0, 0.0, 0.0, 1.0,
+        ]
+    }
+}
+
+/// `T * R * S`: scale first, then rotate, then translate.
+pub fn Mat4.from_trs(translation: Vec3, rotation: Mat4, scale: Vec3) -> Mat4 {
+    rotation.mul(Mat4.scale(scale)).with_translation(translation)
+}
+
+pub fn Mat4.from_quat(q: Quat) -> Mat4 {
+    q.to_mat4()
+}
+
+pub fn Mat4.mul(left: Mat4, right: Mat4) -> Mat4 {
+    let out: [f32; 16] = [0.0; 16]
+    for col in 0..4 {
+        for row in 0..4 {
+            let sum: f32 = 0.0
+            for k in 0..4 {
+                sum += left.m[row + k * 4] * right.m[k + col * 4]
+            }
+            out[row + col * 4] = sum
+        }
+    }
+    Mat4 { m: out }
+}
+
+pub fn Mat4.mul_point(m: Mat4, p: Vec3) -> Vec3 {
+    let x = m.m[0] * p.x + m.m[4] * p.y + m.m[8] * p.z + m.m[12]
+    let y = m.m[1] * p.x + m.m[5] * p.y + m.m[9] * p.z + m.m[13]
+    let z = m.m[2] * p.x + m.m[6] * p.y + m.m[10] * p.z + m.m[14]
+    let w = m.m[3] * p.x + m.m[7] * p.y + m.m[11] * p.z + m.m[15]
+    let q = Vec3 { x: x, y: y, z: z }
+    if w == 0.0 || w == 1.0 { return q }
+    let inv = 1.0 / w
+    q.scale(inv)
+}
+
+pub fn Mat4.mul_dir(m: Mat4, d: Vec3) -> Vec3 {
+    Vec3 {
+        x: m.m[0] * d.x + m.m[4] * d.y + m.m[8] * d.z,
+        y: m.m[1] * d.x + m.m[5] * d.y + m.m[9] * d.z,
+        z: m.m[2] * d.x + m.m[6] * d.y + m.m[10] * d.z,
+    }
+}
+
+pub fn Mat4.with_translation(m: Mat4, t: Vec3) -> Mat4 {
+    Mat4 {
+        m: [
+            m.m[0], m.m[1], m.m[2], m.m[3],
+            m.m[4], m.m[5], m.m[6], m.m[7],
+            m.m[8], m.m[9], m.m[10], m.m[11],
+            t.x, t.y, t.z, m.m[15],
+        ]
+    }
+}
+
+pub fn Mat4.transpose(m: Mat4) -> Mat4 {
+    Mat4 {
+        m: [
+            m.m[0], m.m[4], m.m[8], m.m[12],
+            m.m[1], m.m[5], m.m[9], m.m[13],
+            m.m[2], m.m[6], m.m[10], m.m[14],
+            m.m[3], m.m[7], m.m[11], m.m[15],
+        ]
+    }
+}
+
+pub fn Mat4.determinant(m: Mat4) -> f32 {
+    let a00 = m.m[0]
+    let a01 = m.m[4]
+    let a02 = m.m[8]
+    let a03 = m.m[12]
+    let a10 = m.m[1]
+    let a11 = m.m[5]
+    let a12 = m.m[9]
+    let a13 = m.m[13]
+    let a20 = m.m[2]
+    let a21 = m.m[6]
+    let a22 = m.m[10]
+    let a23 = m.m[14]
+    let a30 = m.m[3]
+    let a31 = m.m[7]
+    let a32 = m.m[11]
+    let a33 = m.m[15]
+
+    let b00 = a00 * a11 - a01 * a10
+    let b01 = a00 * a12 - a02 * a10
+    let b02 = a00 * a13 - a03 * a10
+    let b03 = a01 * a12 - a02 * a11
+    let b04 = a01 * a13 - a03 * a11
+    let b05 = a02 * a13 - a03 * a12
+    let b06 = a20 * a31 - a21 * a30
+    let b07 = a20 * a32 - a22 * a30
+    let b08 = a20 * a33 - a23 * a30
+    let b09 = a21 * a32 - a22 * a31
+    let b10 = a21 * a33 - a23 * a31
+    let b11 = a22 * a33 - a23 * a32
+
+    b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06
+}
+
+/// Inverse of a general 4x4 matrix, `.None` when the determinant vanishes.
+pub fn Mat4.inverse(m: Mat4) -> Option<Mat4> {
+    let a00 = m.m[0]
+    let a01 = m.m[1]
+    let a02 = m.m[2]
+    let a03 = m.m[3]
+    let a10 = m.m[4]
+    let a11 = m.m[5]
+    let a12 = m.m[6]
+    let a13 = m.m[7]
+    let a20 = m.m[8]
+    let a21 = m.m[9]
+    let a22 = m.m[10]
+    let a23 = m.m[11]
+    let a30 = m.m[12]
+    let a31 = m.m[13]
+    let a32 = m.m[14]
+    let a33 = m.m[15]
+
+    let b00 = a00 * a11 - a01 * a10
+    let b01 = a00 * a12 - a02 * a10
+    let b02 = a00 * a13 - a03 * a10
+    let b03 = a01 * a12 - a02 * a11
+    let b04 = a01 * a13 - a03 * a11
+    let b05 = a02 * a13 - a03 * a12
+    let b06 = a20 * a31 - a21 * a30
+    let b07 = a20 * a32 - a22 * a30
+    let b08 = a20 * a33 - a23 * a30
+    let b09 = a21 * a32 - a22 * a31
+    let b10 = a21 * a33 - a23 * a31
+    let b11 = a22 * a33 - a23 * a32
+
+    let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06
+    if det == 0.0 { return .None }
+    let inv_det = 1.0 / det
+
+    let out: [f32; 16] = [
+        (a11 * b11 - a12 * b10 + a13 * b09) * inv_det,
+        (a02 * b10 - a01 * b11 - a03 * b09) * inv_det,
+        (a31 * b05 - a32 * b04 + a33 * b03) * inv_det,
+        (a22 * b04 - a21 * b05 - a23 * b03) * inv_det,
+        (a12 * b08 - a10 * b11 - a13 * b07) * inv_det,
+        (a00 * b11 - a02 * b08 + a03 * b07) * inv_det,
+        (a32 * b02 - a30 * b05 - a33 * b01) * inv_det,
+        (a20 * b05 - a22 * b02 + a23 * b01) * inv_det,
+        (a10 * b10 - a11 * b08 + a13 * b06) * inv_det,
+        (a01 * b08 - a00 * b10 - a03 * b06) * inv_det,
+        (a30 * b04 - a31 * b02 + a33 * b00) * inv_det,
+        (a21 * b02 - a20 * b04 - a23 * b00) * inv_det,
+        (a11 * b07 - a10 * b09 - a12 * b06) * inv_det,
+        (a00 * b09 - a01 * b07 + a02 * b06) * inv_det,
+        (a31 * b01 - a30 * b03 - a32 * b00) * inv_det,
+        (a20 * b03 - a21 * b01 + a22 * b00) * inv_det,
+    ]
+    .Some(Mat4 { m: out })
+}
+
+pub fn Mat4.is_finite(m: Mat4) -> bool {
+    for i in 0..16 {
+        if !std.f32.is_finite(m.m[i]) { return false }
+    }
+    true
+}
+
+/// Right-handed perspective with zero-to-one depth (`_rh_zo`).
+pub fn Mat4.perspective(fovy: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
+    let f = 1.0 / std.f32.tan(fovy * 0.5)
+    let nf = 1.0 / (near - far)
+    Mat4 {
+        m: [
+            f / aspect, 0.0, 0.0, 0.0,
+            0.0, f, 0.0, 0.0,
+            0.0, 0.0, (far + near) * nf, -1.0,
+            0.0, 0.0, 2.0 * far * near * nf, 0.0,
+        ]
+    }
+}
+
+pub fn Mat4.ortho(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32) -> Mat4 {
+    let sx = 2.0 / (right - left)
+    let sy = 2.0 / (top - bottom)
+    let sz = 2.0 / (far - near)
+    let tx = -(left + right) * (0.5 * sx)
+    let ty = -(top + bottom) * (0.5 * sy)
+    let tz = -sz * near
+    Mat4 {
+        m: [
+            sx, 0.0, 0.0, 0.0,
+            0.0, sy, 0.0, 0.0,
+            0.0, 0.0, sz, 0.0,
+            tx, ty, tz, 1.0,
+        ]
+    }
+}
+
+/// Right-handed view matrix.
+pub fn Mat4.look_at(eye: Vec3, target: Vec3, up: Vec3) -> Mat4 {
+    let f = target.sub(eye).normalize()
+    let r = f.cross(up).normalize()
+    let u = r.cross(f)
+    Mat4 {
+        m: [
+            r.x, u.x, -f.x, 0.0,
+            r.y, u.y, -f.y, 0.0,
+            r.z, u.z, -f.z, 0.0,
+            -r.dot(eye), -u.dot(eye), f.dot(eye), 1.0,
+        ]
+    }
+}

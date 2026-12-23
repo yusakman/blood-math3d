@@ -1,0 +1,16 @@
+namespace math3d
+
+pub fn approx(a: f32, b: f32, eps: f32) -> bool {
+    std.f32.abs(a - b) <= eps
+}
+
+pub fn approx_vec(a: Vec3, b: Vec3, eps: f32) -> bool {
+    approx(a.x, b.x, eps) && approx(a.y, b.y, eps) && approx(a.z, b.z, eps)
+}
+
+pub fn approx_mat(a: Mat4, b: Mat4, eps: f32) -> bool {
+    for i in 0..16 {
+        if !approx(a.m[i], b.m[i], eps) { return false }
+    }
+    true
+}

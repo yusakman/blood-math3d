@@ -1,5 +1,7 @@
 # blood-math3d
 
+[![BloodPkg](https://bloodpkg.org/badge/yusakman/blood-math3d.svg)](https://bloodpkg.org/pkg/yusakman/blood-math3d/)
+
 Dependency-free 3D math for [Blood](https://github.com/anomalyco/blood): column-major
 `Mat4`, `Vec3`, quaternions, scalar helpers and a spherical camera rig.
 
